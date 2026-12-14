@@ -56,9 +56,10 @@ S=<设备序列号>
 # 2.1 设备在不在
 adb devices -l
 
-# 2.2 系统指纹必须逐字匹配
+# 2.2 设备与内核必须匹配（已实测：OS4.0.0.14 / 4.0.5.0 / 4.0.6.0 / 4.0.7.0）
 adb -s $S shell getprop ro.build.fingerprint
-# 期望: Redmi/prague/prague:17/CP2A.260605.016/OS4.0.0.14.XAACNXM:user/release-keys
+# 当前真机期望: Redmi/prague/prague:17/CP2A.260605.016/OS4.0.7.0.XAACNXM:user/release-keys
+# 指纹前缀必须是 Redmi/prague/prague:；系统小版本号本身不是硬判据，硬判据是下面两个
 
 adb -s $S shell getprop ro.product.device     # 期望: prague
 adb -s $S shell getprop ro.product.model      # 期望: 2604FRK1EC
@@ -113,7 +114,7 @@ adb -s $S shell 'run-as com.ksuroot.app cat shared_prefs/ksu_root_state.xml'
 给用户一个简短的状态表，不要罗列原始输出。例如：
 
 ```
-设备      匹配 ✅ prague / OS4.0.0.14
+设备      匹配 ✅ prague / OS4.0.7.0
 内核      6.12.69 ✅
 SELinux   Enforcing ✅
 root      未开启
@@ -254,11 +255,13 @@ adb -s $S shell 'su -c "id"'
 # uid=0(root) gid=0(root) groups=0(root) context=u:r:ksu:s0
 
 adb -s $S shell 'grep -i kernelsu /proc/modules'
-# kernelsu 536576 1 - Live 0x0000000000000000 (O)
+# kernelsu 536576 0 - Live 0x0000000000000000 (O)   （引用计数 0/1 都可能，看 Live）
 
 adb -s $S shell 'ls -l /system/bin/su'
 # -rwxr-xr-x 1 root root 4990848 （KernelSU 分支）
 # -rwxr-xr-x 1 root root 6093280 （SukiSU v4.3.0/41100 分支，数值等于它自己的 ksud 大小）
+# 注意：4.0.7.0 上 /system/bin/su 可能在 120s 等待窗口内一直不出现（ls 报 No such file），
+# 但 su -c id 已可用 —— 不要用文件存在性判失败，以 su -c id 为准。
 ```
 
 ---
@@ -300,7 +303,7 @@ adb -s $S shell 'ls -l /data/local/tmp/ksu-root/ksud'
 
 **这是本工具最常见的假故障，先看这条再怀疑别的。**
 
-`/system/bin/su` 明明在，`adb shell 'su -c id'` 也正常，但 App 里显示「模块已加载，但 su 不可用」，或者 App 判失败。
+`/system/bin/su` 在（或暂时不在），`adb shell 'su -c id'` 正常，但 App 里显示「模块已加载，但 su 不可用」，或者 App 判失败。
 
 根因是 KernelSU 的 **`shell_su_adb_only`（feature ID=6）**，默认开启。它只放行**由 adbd 或 ksu 域派生**的进程使用 `su`。App 的调用链是 App → Shizuku → `shizuku_server`，而 `shizuku_server` 由 `libshizuku.so` 经 `setsid` 启动、父进程被 init 接管（`ppid=1`），不在放行范围，于是 `su` 的 exec 被拦掉——报错是「找不到」而不是「权限不足」，很容易误判成 `su` 没生成。
 

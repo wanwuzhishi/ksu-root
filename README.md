@@ -1,9 +1,9 @@
 # KSU Root
 
-> 在 Redmi K90 Max（代号 `prague`，OS4.0.0.14 / OS4.0.5.0）上，从手机端一键开一个**临时 root**。
+> 在 Redmi K90 Max（代号 `prague`，OS4.0.0.14 / OS4.0.5.0 / OS4.0.6.0 / OS4.0.7.0）上，从手机端一键开一个**临时 root**。
 > 不需要电脑，不需要刷机，不需要解锁 Bootloader。重启即失效。
 
-**下载**：[最新 APK](https://github.com/wanwuzhishi/ksu-root/releases/latest) · 当前版本 v1.2.9
+**下载**：[最新 APK](https://github.com/wanwuzhishi/ksu-root/releases/latest) · 当前版本 v1.2.10
 
 **项目介绍**：[KSU Root：给 Redmi K90 Max 开一个重启就消失的临时 root](https://blog.126330.xyz/posts/3c91e7a2/)——作者博客，把下面这些讲一遍，适合先看这个再看细节。
 
@@ -41,7 +41,7 @@ v1.2.0 起换成 **CVE-2026-98260**，窗口由父进程是否 `wait4()` 决定�
 - ❌ **不是持久化 root**。重启就没了，也不写 boot 分区。
 - ❌ **不支持其他机型**。代码里有严格的机型/指纹校验，指纹不匹配直接失败退出。这不是保守，是 hazard：内核地址、结构体偏移、slab 参数全部是这一版内核上量出来的，换个版本会直接把内核写坏。
 - ❌ **不是 Magisk**。没有模块系统、没有隐藏、不开机自启。
-- ❌ **不保证一次成功**。仍有失败可能；失败后必须先重启（见下）。
+- ❌ **不保证一次成功**。仍有失败可能；出现脏失败后必须先重启（见下）。
 
 ---
 
@@ -67,7 +67,7 @@ v1.2.0 起换成 **CVE-2026-98260**，窗口由父进程是否 `wait4()` 决定�
 
 ## 支持设备
 
-**只有这一台，两个系统版本**：
+**只有这一台，四个系统版本**：
 
 ```
 机型        REDMI K90 Max (2604FRK1EC)
@@ -75,15 +75,19 @@ v1.2.0 起换成 **CVE-2026-98260**，窗口由父进程是否 `wait4()` 决定�
 内核        6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k
 系统        澎湃 OS 4.0.0.14.XAACNXM     ← 真机实测通过（2026-10-25）
             OS4.0.5.0.XAACNXM           ← 真机实测通过（2026-11-05）
+            OS4.0.6.0.XAACNXM           ← 真机实测通过（2026-11-24）
+            OS4.0.7.0.XAACNXM           ← 真机实测通过（2026-12-15，一次成功）
 指纹        Redmi/prague/prague:17/CP2A.260605.016/OS4.0.0.14.XAACNXM:user/release-keys
             Redmi/prague/prague:17/CP2A.260605.016/OS4.0.5.0.XAACNXM:user/release-keys
             Redmi/prague/prague:17/CP2A.260605.016/17OS4.0.261020.233332783.MTPECN.S:user/release-keys
-安全补丁     2026-09-01 / 2026-10-01
+            Redmi/prague/prague:17/CP2A.260605.016/OS4.0.6.0.XAACNXM:user/release-keys
+            Redmi/prague/prague:17/CP2A.260605.016/OS4.0.7.0.XAACNXM:user/release-keys
+安全补丁     2026-09-01 / 2026-10-01 / 2026-11-01（4.0.7.0）
 ```
 
-**为什么 4.0.5.0 也能用**：那个 OTA 没有重编内核。把 OTA 的 `boot` 分区解出来得到的内核与 4.0.0.14 是同一个二进制：版本串、git hash、ABO build id、编译时间全部相同，CVE-2026-64560 的上游修复（`920f893f`）也不在其中。逐地址反汇编核验过关键偏移全部吻合。
+**为什么 4.0.5.0 / 4.0.6.0 / 4.0.7.0 也能用**：这几个 OTA 都没有重编内核。把 OTA 的 `boot` 分区解出来得到的内核与 4.0.0.14 是同一个二进制：版本串、git hash、ABO build id、编译时间全部相同（4.0.7.0 于 2026-12-14 用 full OTA 的 `boot.img` 核验，sha256 与 manifest 一致），CVE-2026-98260 的修复也不在其中。系统版本号不是判据。
 
-> **注意**：OTA 的 `META-INF/com/android/metadata` 里 `post-build` 写的是预发布串 `17OS4.0.261020.233332783.MTPECN.S`，真机安装后 `getprop ro.build.fingerprint` 报的却是 `OS4.0.5.0.XAACNXM`。v1.0.4 只认前者，会在正式版上被 gate 拒绝；v1.0.5 起同时认两个串。
+> **注意**：OTA 的 `META-INF/com/android/metadata` 里 `post-build` 写的是预发布串（4.0.5.0 是 `17OS4.0.261020.233332783.MTPECN.S`，4.0.7.0 是 `17OS4.0.261118.174128654.MTPECN.S`），真机安装后 `getprop ro.build.fingerprint` 报的却是 `OS4.0.5.0.XAACNXM` / `OS4.0.7.0.XAACNXM`。v1.0.4 只认前者，会在正式版上被 gate 拒绝；v1.0.5 起同时认两个串。
 
 判断标准看 **`uname -r` 和 ABO build id**，不是看系统版本号。内核一变，全部硬编码偏移作废，失败方式可能是内核 panic 而不是优雅报错。
 
@@ -183,17 +187,18 @@ adb shell "setsid $BASE/lib/arm64/libshizuku.so --apk=$BASE/base.apk > /dev/null
 
 ---
 
-## 失败之后必须先重启，不能直接重试
+## 失败之后：干净失败可直接重试，脏失败必须先重启
 
-**这条最容易被忽略，代价也最大。**
+**先看日志有没有 `KERNEL_STATE_RESTORE_PASS dirty=0`。**
 
-exploit 中途失败时（`PIPE_PREP_FAIL`、`ATTEMPT_MISS` 之类），虽然它自己会打印 `KERNEL_STATE_RESTORE_PASS dirty=0`，看起来把内核改回去收干净了，但实际并不彻底：
+- **干净失败**（`CLEAN_RESTORE`）：日志出现 `KERNEL_STATE_RESTORE_PASS dirty=0`，例如 `PIPE_CACHE_GATE ... ok=0` → `PIPE_CACHE_GATE_RETRY` → `RESULT_FAIL code=12 stage=pipe_cache_gate restart=0`。payload 已把内核复原，App 不会标脏，**不要重启，直接再点一次**即可。实证：2026-11-24（OS4.0.6.0）第一次 `code=12` 干净失败，第二次直接成功。
+- **脏失败**（`TOUCHED`）：没有这行复原确认，或者跑到 stage0 之后状态不可知。App 会记录 dirty 并在下次运行时拒绝（提示「上次运行失败后没有重启过」），**必须先重启手机**。
 
-`restore_misc_list` 只把 `misc_list` 的头指针指回去，中间那个伪造的 `miscdevice` 节点**没有从链表里摘下来**，而它指向的内存已经被释放。这时如果直接再点一次「开启」，下一次 `misc_open` 遍历链表就会踩到这块已释放内存直接 panic。
+**为什么脏失败必须先重启**（v1.0.x 时代踩的坑，App 仍按这个原则拦）：`restore_misc_list` 只把 `misc_list` 的头指针指回去，中间那个伪造的 `miscdevice` 节点**没有从链表里摘下来**，而它指向的内存已经被释放。这时如果直接再点一次「开启」，下一次 `misc_open` 遍历链表就会踩到这块已释放内存直接 panic。
 
 之所以说它「阴」，是因为**它不会当场崩**：上一轮失败后系统看起来一切正常，`getenforce` 还是 Enforcing、`boot_id` 还是原来那个，你可以正常用手机。等你过十分钟再点一次，才会崩。
 
-v1.0.3 起 App 会在跑之前检查这个状态，检测到「上次失败且没重启过」就直接拒绝并提示重启。
+v1.0.3 起 App 会检查这个状态；v1.2.x 起判据改为只有 `TOUCHED` 才标脏，`GATE_REFUSED` / `CLEAN_RESTORE` 都会清掉标记并放行（见 `RootController.enableRoot()`）。
 
 ### 另外一个已知的残留
 
@@ -215,13 +220,13 @@ v1.1.15 起加了 `retire_victims_safe()`：defer 之前先 kill victim、把 ti
 [5] 物理读写    pipe_buffer 占据目标 slab，建立任意物理地址读写
 [6] cred        fork 子进程覆写 cred + SELinux state，拿到 uid=0 且 permissive
 [7] KernelSU    在 permissive 窗口里执行 ksud late-load，加载并安装 LKM
-[8] su          模块就绪后 su_compat 生效，/system/bin/su 指向 ksud
+[8] su          模块就绪后 su_compat 生效，su -c id 返回 uid=0
 ```
 
 **两个关键细节**：
 
 - `[7]` 必须用 `ptyrun` 分配伪终端。exploit 拿到 root 后会 `execve("/system/bin/sh", "-i")`，而 `sh -i` 没有 tty 会**立刻退出**，注入的命令就被外层 uid=2000 的 shell 接走——表现是"明明注入了却没反应"。
-- **`ksud late-load` 不能拆开**。exploit 的 payload 只做 `finit_module`，不创建 `/data/adb/ksu/bin/su` 和 `/system/bin/su`——这两个是 `late-load` 的用户空间安装部分做的。只加载模块不安装，结果就是「模块在、su 永远不出现」。v1.2.6 起让 payload 跳过模块加载，整个「加载 + 安装」都交给 `ksu_load_setup.sh` 的 `late-load` 一次做完。
+- **`ksud late-load` 不能拆开**。exploit 的 payload 只做 `finit_module`，不做 `late-load` 的用户空间安装部分。只加载模块不安装，结果就是「模块在、su 永远不出现」。v1.2.6 起让 payload 跳过模块加载，整个「加载 + 安装」都交给 `ksu_load_setup.sh` 的 `late-load` 一次做完。
 
 ---
 
@@ -231,7 +236,9 @@ v1.1.15 起加了 `retire_victims_safe()`：defer 之前先 kill victim、把 ti
 
 | 时间 | 版本 | 结果 |
 |---|---|---|
-| 2026-11-18 22:11 | v1.2.6 (versionCode 38) | **一次跑通，零 panic、零重启**。`su -c id` → `uid=0` / `u:r:ksu:s0`，`kernelsu 536576 - Live`，`/system/bin/su` 6,093,280 B |
+| 2026-11-18 22:11 | v1.2.6 (versionCode 38) | **一次跑通，零 panic、零重启**。`su -c id` → `uid=0` / `u:r:ksu:s0`，`kernelsu 536576 - Live`，`/system/bin/su` 6,093,280 B（OS4.0.5.0） |
+| 2026-11-24 | v1.2.10 | OS4.0.6.0.XAACNXM：第一次 `pipe_cache_gate` 干净失败，第二次点击跑通 |
+| 2026-12-15 | v1.2.10 | OS4.0.7.0.XAACNXM：**第一次点击就成功，零 panic**；bridge 重试 8 次命中 |
 
 ### CVE-2026-64560（v1.0.x ~ v1.1.x）
 
@@ -250,10 +257,10 @@ v1.1.15 起加了 `retire_victims_safe()`：defer 之前先 kill victim、把 ti
 - **重启即失效**，无持久化
 - **每次重启要手动启动 Shizuku**
 - **会关掉 KernelSU 的 `shell_su_adb_only`**：这条 feature 只放行 adbd / ksu 域派生的进程用 `su`，而本 App 走的是 Shizuku（`ppid=1`），不关就必然失败。关掉之后，任何以 shell 身份运行的进程都能用 `su`，安全性弱于默认值——这是本工具能工作的前提，用之前请知情
-- **失败后必须先重启**（见上节）
+- **脏失败后必须先重启**（见上节）；日志带 `KERNEL_STATE_RESTORE_PASS dirty=0` 的干净失败可直接重试
 - **可能残留悬空 timer 节点**：多轮 `ATTEMPT_DEFER` 之后 victim 携带的节点会累积，锁屏深度休眠时可能崩溃。v1.1.15 的 `retire_victims_safe()` 会尽量排空
 - **不能用 `boot_id` 判断是否重启**：`stage0` 会改写它，跑完会变成假值。要用 `/proc/uptime`
-- **只支持这一版内核**（4.0.0.14 与 4.0.5.0 共用同一个内核二进制），换了内核别试
+- **只支持这一版内核**（4.0.0.14 / 4.0.5.0 / 4.0.6.0 / 4.0.7.0 共用同一个内核二进制），换了内核别试
 - **`/proc/loadavg` 在本机不可信**：长期显示 19–21，但 `top` 是 757% idle、`procs_running=1`、`/proc/pressure/cpu` 全 0。这是被不可中断睡眠（D 状态）污染的读数，**不要用它判断能不能开跑**
 
 ---

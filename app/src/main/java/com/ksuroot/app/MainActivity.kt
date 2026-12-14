@@ -652,7 +652,7 @@ class MainActivity : AppCompatActivity() {
 
 <b>可能出现的现象</b><br>
 · 屏幕卡住、日志长时间不动 —— 正常，正在跑内核竞争<br>
-· 手机突然黑屏并自动重启 —— 内核 panic，实测约 40% 概率<br>
+· 手机突然黑屏并自动重启 —— 内核 panic（概率不固定）<br>
 · 重启后 root 不存在，需要重新来过<br><br>
 
 <b>可能留下的后果</b><br>
@@ -691,9 +691,9 @@ class MainActivity : AppCompatActivity() {
 
 <b>适配设备（仅此一款）</b><br>
 REDMI K90 Max（型号 2604FRK1EC，代号 prague）<br>
-系统 OS4.0.0.14.XAACNXM 或 OS4.0.5.0.XAACNXM（Android 17）<br>
+系统 OS4.0.0.14.XAACNXM / OS4.0.5.0.XAACNXM / OS4.0.6.0.XAACNXM / OS4.0.7.0.XAACNXM（Android 17）<br>
 内核 6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k<br>
-安全补丁 2026-09-01 / 2026-10-01<br><br>
+安全补丁 2026-09-01 / 2026-10-01 / 2026-11-01（4.0.7.0）<br><br>
 
 <b>漏洞</b><br>
 CVE-2026-98260 —— <code>exec</code> 在 <code>de_thread()</code> 之后、<code>exec_mmap()</code> 之前没有清理 POSIX CPU timer。非 leader 线程 exec 时，<code>de_thread()</code> 把 leader 的 <code>struct pid</code> 从 PIDTYPE_PID 桶里摘掉；<code>exec_mmap()</code> 一旦失败返回，<code>posix_cpu_timers_exit()</code> 还没跑到，而 <code>posix_cpu_timer_del()</code> 拿 <code>pid_task()</code> 找不到 task 就直接返回、不 disarm，<code>k_itimer</code> 照常释放 —— 内核定时器树里留下一个指向已释放对象的节点。<br>
@@ -712,8 +712,14 @@ REDMI K90 Max / OS4.0.5.0.XAACNXM / 同上（v1.1.0 起改用 SukiSU Ultra 内�
 · 2026-11-07：v1.1.11 发布版本<br>
 · 2026-11-18：v1.2.6（CVE-2026-98260 版本）一次跑通，零 panic、零重启<br><br>
 
-<b>OS4.0.5.0 的支持依据</b><br>
-那个 OTA 没有重编内核。把 OTA 的 boot.img 解出来的内核与 4.0.0.14 是同一个二进制：版本串、git hash、ABO build id、编译时间全部相同。逐地址反汇编核验过关键偏移全部吻合。系统版本号不是判据，<b>uname -r 和 ABO build id 才是</b>。<br><br>
+REDMI K90 Max / OS4.0.6.0.XAACNXM / 同一内核二进制<br>
+· 2026-11-24：第一次 pipe_cache_gate 干净失败，第二次成功<br><br>
+
+REDMI K90 Max / OS4.0.7.0.XAACNXM / 同一内核二进制<br>
+· 2026-12-15：第一次点击即成功，零 panic<br><br>
+
+<b>OS4.0.5.0 / 4.0.6.0 / 4.0.7.0 的支持依据</b><br>
+这几个 OTA 都没有重编内核。把 OTA 的 boot.img 解出来的内核与 4.0.0.14 是同一个二进制：版本串、git hash、ABO build id、编译时间全部相同（4.0.7.0 于 2026-12-14 用 full OTA 的 boot.img 核验）。系统版本号不是判据，<b>uname -r 和 ABO build id 才是</b>。<br><br>
 
 <b>其他机型或内核版本：不支持，请勿尝试。</b><br>
 本工具用的内核地址、结构体偏移、slab 参数全部是在这一版内核上实测出来的。换一个内核这些值就失效，写下去等于直接改坏内核内存，结果可能是当场 panic。<br><br>
@@ -721,14 +727,15 @@ REDMI K90 Max / OS4.0.5.0.XAACNXM / 同上（v1.1.0 起改用 SukiSU Ultra 内�
 <b>项目限制</b><br>
 · 临时 root：重启即失效，不写 boot 分区，不做持久化<br>
 · 前提：Shizuku（或 Shevery 等兼容实现）已运行 + SukiSU Ultra 或 KernelSU 管理器已安装<br>
-· 失败仍可能触发内核 panic 并重启；失败后必须先重启再重试（见下）<br>
+· 失败仍可能触发内核 panic 并重启；只有没有复原确认（脏）的失败才必须先重启，干净失败可直接重试（见下）<br>
 · 成功后内核里可能仍残留悬空定时器节点，长时间高负载或锁屏深度休眠后有小概率崩溃；重启清除<br>
 · 不提供 Magisk 模块、Zygisk、隐藏、开机自启<br>
 · 仅在 prague 这一款设备上验证过<br><br>
 
-<b>失败之后必须先重启</b><br>
-exploit 中途失败时虽然会打印 <code>KERNEL_STATE_RESTORE_PASS dirty=0</code>，但那只是把 <code>misc_list</code> 头指针指回去，中间那个伪造的 <code>miscdevice</code> 节点并没有从链表里摘下来，而它指向的内存已经释放。这时直接再点一次「开启」，下一次 <code>misc_open</code> 遍历链表就会踩到已释放内存直接 panic。<br>
-v1.0.3 起 App 会检测「上次失败且没重启过」并拒绝执行，提示你重启。<br><br>
+<b>失败之后什么时候需要重启</b><br>
+日志出现 <code>KERNEL_STATE_RESTORE_PASS dirty=0</code> 的失败是<b>干净失败</b>（payload 已复原内核，App 也不会标脏），<b>不要重启，直接再点一次</b>即可。<br>
+没有这行复原确认的失败才是<b>脏失败</b>：<code>misc_list</code> 里伪造的 <code>miscdevice</code> 节点并没有从链表里摘下来，而它指向的内存已经释放。这时直接再点一次「开启」，下一次 <code>misc_open</code> 遍历链表就会踩到已释放内存直接 panic。<br>
+v1.0.3 起 App 会检测「上次脏失败且没重启过」并拒绝执行，提示你重启。<br><br>
 
 <b>支持的管理器</b><br>
 KernelSU 与 SukiSU Ultra <b>都可用</b>：ksud 在运行期从已装管理器里提取，优先 SukiSU，取不到再退回 KernelSU。两者是同源分支，late-load / feature 的 CLI 完全一致。注意 <b>ksud 与内核模块必须来自同一个管理器</b>——late-load 加载的就是 ksud 自带的那一份 ko，混用会 uapi 不匹配。<br>
