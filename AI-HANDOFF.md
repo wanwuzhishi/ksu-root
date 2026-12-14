@@ -5,7 +5,7 @@
 >
 > 与其它文档的分工：`README.md` 面向用户（怎么装、怎么用），`AI-GUIDE.md` 偏故障判据，`CHANGELOG.md` 是全量版本史。本文件是**接手上下文**。
 >
-> 最后更新：**2026-12-11**（对应 v1.2.10 / versionCode 42，OS4.0.6.0 已真机验证）
+> 最后更新：**2026-12-15**（对应 v1.2.10 / versionCode 42，OS4.0.7.0 已真机验证，一次成功）
 
 ---
 
@@ -15,7 +15,7 @@
 |---|---|
 | 这是什么 | 小米 REDMI K90 Max（代号 `prague`）**专用**的一键临时 root App |
 | 靠什么 | CVE-2026-98260（POSIX CPU timer UAF）拿 uid=0，再 `finit_module` 加载 SukiSU Ultra 的 LKM |
-| 现在什么状态 | v1.2.10 已发布并推送；OS4.0.6.0.XAACNXM 真机验证通过 |
+| 现在什么状态 | v1.2.10 已发布并推送；OS4.0.7.0.XAACNXM 真机验证通过（2026-12-15，一次成功） |
 | 支持范围 | **只有 prague + 内核 `6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k`** |
 | 唯一的成功判据 | `adb shell "su -c id"` 输出 `uid=0` |
 | 最大的三个雷 | ① 任何中间层 PASS 都不算成功 ② 失败可能直接 panic 重启 ③ 临时 root 重启即失效 |
@@ -27,7 +27,7 @@
 
 ## 1. 一句话说明
 
-用户点「开启 root」，App 通过 **Shizuku** 拿到 `shell`(uid=2000) 权限，执行上游预编译的 exploit 二进制利用 **CVE-2026-98260** 拿到 uid=0，然后加载 **SukiSU Ultra** 的内核模块（LKM），最终让 `/system/bin/su` 可用。
+用户点「开启 root」，App 通过 **Shizuku** 拿到 `shell`(uid=2000) 权限，执行上游预编译的 exploit 二进制利用 **CVE-2026-98260** 拿到 uid=0，然后加载 **SukiSU Ultra** 的内核模块（LKM），最终让 `su` 可用（唯一判据是 `su -c id` 成功，不依赖 `/system/bin/su` 文件存在 —— 见 §9.2）。
 
 **临时 root**：LKM 是 `finit_module` 动态加载的，没有签名也没有持久化，**重启即失效**。这是有意为之 —— 设备 BL 锁死（`ro.boot.flash.locked=1`），不能刷 boot.img，只能走运行时加载。
 
@@ -42,9 +42,9 @@
 | 仓库路径 | `F:\agent\.dsh\ungrouped\ksu-root-apk` |
 | 远程仓库 | `https://github.com/wanwuzhishi/ksu-root.git`（默认分支 **`main`**，不是 master） |
 | 目标设备 | REDMI K90 Max，`prague` / `2604FRK1EC`，adb 序列号 `958DJBWGV8ONDM4P` |
-| 系统 | OS4.0.6.0.XAACNXM（Android 17 / SDK 37） |
+| 系统 | OS4.0.7.0.XAACNXM（Android 17 / SDK 37；2026-12-15 从 4.0.6.0 走 OTA 上来） |
 | 内核 | `6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k` |
-| 指纹 | `Redmi/prague/prague:17/CP2A.260605.016/OS4.0.6.0.XAACNXM:user/release-keys` |
+| 指纹 | `Redmi/prague/prague:17/CP2A.260605.016/OS4.0.7.0.XAACNXM:user/release-keys` |
 | Android SDK | `D:\dev\android-sdk`（build-tools 36.0.0） |
 | NDK | `D:\dev\android-sdk\ndk\28.2.13676358`（r28；README 里写 r29，以实际为准） |
 | Gradle | `./gradlew`（wrapper 已在仓库内，Gradle 9.1.0） |
@@ -308,7 +308,9 @@ point_of_no_return = true
 **这是本项目最坑的一次假绿**：所有 adb 端验证都通过，只有 App 这条链失败。
 **修复**：`ksu_load_setup.sh` 里 `"$DIR/ksud" feature set shell_su_adb_only 0`。**任何「su 存在但调不通」的排查，第一件事就是查这个 feature。**
 
-> 2026-11-24 观察：SukiSU 41100 上 `ksud feature list` 把 ID=6 报成 `[NOT_SUPPORTED]`，但 `su` 链路正常 —— 说明这版可能已经默认不启用该限制，脚本里的 `feature set` 调用失败也无害。
+> 2026-11-24 观察：SukiSU 41100 上 `ksud feature list` 曾把 ID=6 报成 `[NOT_SUPPORTED]`，但 `su` 链路正常 —— 不能据此认为「这版默认不启用该限制」。
+>
+> 2026-12-15 复验（OS4.0.7.0 / 同样 SukiSU 41100）：`shell_su_adb_only (ID=6)` 明确显示 `[ENABLED]`，`ksud feature set shell_su_adb_only 0` 返回 `feature_rc=0`，随后 App 链路立刻可 `su`。**这条限制在 4.0.7.0 上是真实生效的，脚本里这一步不能删。** 两次观察的差异说明该 feature 状态会随系统/KS 安装状态变化，每次都要以 `feature list` 实际输出为准。
 
 ### 坑 5：`ksud` 在 APK 里的文件名会变 ★★★★
 
@@ -429,7 +431,8 @@ MSYS_NO_PATHCONV=1 adb shell "run-as com.ksuroot.app cat files/run.log" > backup
 | `STAGE8_CHILD_USERLAND_PASS uid=0` 之后失败 | 加载模块/装 su 阶段 | 看 `KSU_LOAD_FAIL stage=...` |
 | `KSU_FINIT_MODULE result=0` 但 `su` 不通 | 模块在、用户态没装好 | 查 `shell_su_adb_only`；查 `/system/bin/su` 时间戳 |
 | `BRIDGE_TARGET_INVALID` | 传给 bridge 的地址不合法 | 只在偏移算错时出现；prague 正常路径不该有 |
-| `BRIDGE_RESET_FAIL errno=29` | ESPIPE，拿到的是真实 uhid | **设计内分支**；连续多次且 `fd=-1` 说明还没抢到伪造对象（4.0.6.0 上要 8～43 次） |
+| `BRIDGE_RESET_FAIL errno=29` | ESPIPE，拿到的是真实 uhid | **设计内分支**；连续多次且 `fd=-1` 说明还没抢到伪造对象（4.0.6.0 上要 8～43 次，4.0.7.0 实测 8 次） |
+| `ls /system/bin/su: No such file` 但 `su -c id` 成功 | 4.0.7.0 上等待窗口（120s）内该文件未出现，关掉 `shell_su_adb_only` 后 `su` 已可用 | **以 `su -c id` 为准**，不要凭文件存在性判失败（见 §9.2） |
 | `PIPE_CACHE_GATE ... ok=0` → `RESULT_FAIL code=12 stage=pipe_cache_gate` | carrier 页没被 kmalloc-8k 取走；内核已复原（`dirty=0`） | **不要重启，直接再点一次** |
 | `SLAB_BASELINE active=800 total=960` | 基线被上一次残留的 root child 污染 | 重启设备再跑 |
 | `KERNEL_STATE_RESTORE_PASS dirty=0` | 内核没被改坏 | 可以安全重试 |
@@ -448,21 +451,21 @@ MSYS_NO_PATHCONV=1 adb shell "/data/local/tmp/ksu-root/ksud feature list"
 
 ---
 
-## 9. 当前状态（2026-12-11）
+## 9. 当前状态（2026-12-15）
 
 | 项 | 状态 |
 |---|---|
 | 源码版本 | **versionCode 42 / versionName 1.2.10** |
-| 最新 commit | `c803c47 docs: 添加 AI-HANDOFF.md 交接文档` |
+| 最新 commit | 2026-12-15：记录 OS4.0.7.0 真机验证（`git log -1`） |
 | 工作区 | 干净，无未提交改动 |
 | 线上 release | **v1.2.10**（release id `456632250`，tag `v1.2.10`，`draft=false`） |
 | 发布物 | `ksu-root-v1.2.10-debug.apk`，8,832,384 B，sha256 `ded6907c165c99b791ebef1a38371bd2e034ab115ec5b1de70cb27283213556b` |
-| 设备系统 | **OS4.0.6.0.XAACNXM**（2026-11-24 从 4.0.5.0 走 OTA 上来） |
+| 设备系统 | **OS4.0.7.0.XAACNXM**（2026-12-15 从 4.0.6.0 走 OTA 上来） |
 | 设备装机版本 | versionCode 42，与线上一致 |
 
-### 9.1 OS4.0.6.0 适配结论：可用，但需要重试
+### 9.1 OS4.0.7.0 适配结论：内核仍没变，一次通过
 
-**内核是同一份二进制，两个版本共用。** 从 `prague_images_OS4.0.6.0.XAACNXM_20261029...tgz` 的 `boot.img` 里直接读出来的：
+**4.0.5.0 / 4.0.6.0 / 4.0.7.0 是同一个内核二进制。** 4.0.7.0 的官方 full OTA（`prague-ota_full-OS4.0.7.0.XAACNXM-user-17.0-0458193b60.zip`，8,983,850,738 B，post-build `17OS4.0.261118.174128654.MTPECN.S`，安全补丁 2026-11-01）只拉 zip 中央目录 + payload 头 + boot 分区数据（约 16 MB）解出 `boot.img`，其 sha256 `8b5728166a4ba2ca2de621db4fd2e3e19ea6967e2e6be409488e6b098c45f225` 与 payload manifest 一致，内核 banner：
 
 ```text
 Linux version 6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k
@@ -470,23 +473,27 @@ Linux version 6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k
   #1 SMP PREEMPT Mon Jul 20 18:34:35 UTC 2026
 ```
 
-SCM hash `g586bfab1b9c5`、kleaf build id `abogki536749445`、编译时间 2026-07-20 —— 与 4.0.5.0 完全一致。同一个 build id 不可能对应两份二进制，**小米没重编内核，CVE-2026-98260 在 4.0.6.0 上依然存在**。
+SCM hash `g586bfab1b9c5`、kleaf build id `abogki536749445`、编译时间 2026-07-20 —— 与 4.0.5.0 / 4.0.6.0 完全一致。同一个 build id 不可能对应两份二进制，**小米没重编内核，CVE-2026-98260 在 4.0.7.0 上依然存在**。
 
-payload 的三个 gate 照常放行（指纹前缀是 `Redmi/prague/prague:`，不含小版本号），App 侧也没有系统版本硬编码。
+payload 的三个 gate 照常放行：`TARGET_PROFILE_GATE_PASS profile=prague-os4.x-98260`（指纹前缀 `Redmi/prague/prague:`，不含小版本号），App 侧也没有系统版本硬编码。
 
 > 取证技巧：小米 images 包支持 HTTP Range。4.0.6.0 的包里 `boot.img`（64 MB）排在第六个成员，只拉前 32 MB 就能完整提取；而 4.0.5.0 的包把它排在 11.5 GB 的 `super.img` **之后**，没做逐字节对比（要拖 14.2 GB）。
+>
+> 4.0.7.0 的 full OTA zip 里 `payload.bin` 位于 zip 偏移 5146，`payload_metadata.bin` 长 328344（头 24 + manifest 328053 + 签名 267）。InstallOperation 的 `data_offset` **相对 payload 数据区**（metadata 之后），所以 zip 内偏移 = `5146 + 328344 + data_offset`。boot 分区的 op 位于 payload 偏移 10,266,356–25,885,790，只需下载约 15.6 MB。
 >
 > 判断内核有没有变，**最硬的字段是 `#1 SMP PREEMPT <日期>`** —— 它编在 vmlinux 里，同一二进制必然同一时间戳。
 
 ### 9.2 已真机验证可用的链路
 
+- **2026-12-15 / OS4.0.7.0**：App **第一次点击就成功**，无 panic。`su -c id` = `uid=0(root) ... context=u:r:ksu:s0`；`SLAB_BASELINE active=256 total=256`；bridge `BRIDGE_RESET_FAIL` 8 次后命中；`PIPE_CACHE_GATE ... ok=1`；`kernelsu 536576 0 - Live (O)`；ksud 4.3.0 / version 41100 / `runtime_mode: late-load`；`shell_su_adb_only (ID=6)` 初始 `[ENABLED]`，`feature set ... 0` 返回 `feature_rc=0`。日志存档 `logs/run-407-app-root-ok.log`（`.gitignore` 忽略，不入库）。
+  - **注意 su 判据**：`ksu_load_setup.sh` 的 120 秒等待窗口内 `/system/bin/su` 一直未出现（`ls: /system/bin/su: No such file or directory`），脚本超时后关掉 `shell_su_adb_only`，随后 App `[5/5]` 立刻验证到 `su -c id` 成功（等待 0 秒）。所以「`/system/bin/su` 存在」不是可靠的就绪信号，**唯一判据仍是 `su -c id`**。
 - **2026-11-24 / OS4.0.6.0**：App 点击第二次跑通。`su -c id` = `uid=0 context=u:r:ksu:s0`、`kernelsu 536576 1 - Live (O)`、`/system/bin/su` 存在（6093280 B）、`Enforcing`、SukiSU 显示 19 个超级用户。第一次点击失败（`pipe_cache_gate`，干净退出，没重启）。
 - v1.2.6（KAIROS 98260 payload + 修 `KSU_MODULE` 时序）→ 4.0.5.0 上一次跑通、零 panic。
 - v1.1.7（64560 时代）也验证过，那是完全不同的 payload，别拿它的日志当参考。
 
-### 9.3 4.0.6.0 上的失败模式（重要）
+### 9.3 4.0.6.0 / 4.0.7.0 上的失败模式（重要）
 
-**① bridge 抢 uhid 的重试成本明显变高。** 4.0.5.0 时代 `BRIDGE_RESET_FAIL` 失败 3 次、第 4 次就抢到；4.0.6.0 实测要 8～43 次。抢不到时会 panic 或卡在下一层。
+**① bridge 抢 uhid 的重试成本明显变高。** 4.0.5.0 时代 `BRIDGE_RESET_FAIL` 失败 3 次、第 4 次就抢到；4.0.6.0 实测要 8～43 次；4.0.7.0 首次实测 8 次命中（偏下限）。抢不到时会 panic 或卡在下一层。
 
 **② `pipe_cache_gate` 失败是干净的，直接重试即可。**
 
@@ -509,7 +516,8 @@ payload 自己会说「重新执行提权即可」。这种情况**不要重启�
 2. **KAIROS payload 的源码可审计性** —— 它是预编译二进制，无法逐行审。要长期维护应该 fork 上游自己编译。
 3. **6.12.69 以外的内核** —— 不支持，不要加 profile 硬套（绝对地址，换个内核就全错）。
 4. **bridge 命中率下降的原因** —— 4.0.6.0 上从 4 次涨到 8～43 次，内核没变，所以是用户空间的内存/时序差异。没查到底，属于上游 payload 范畴。
-5. **`shell_su_adb_only` 在新版 ksud 上报 `[NOT_SUPPORTED]`** —— 不影响使用，见坑 4 的备注。
+5. **`shell_su_adb_only` 状态会随版本变化** —— 2026-11-24（4.0.6.0）曾报 `[NOT_SUPPORTED]`，2026-12-15（4.0.7.0）则是 `[ENABLED]` 且必须 `feature set ... 0` 才通（见坑 4 备注）。每次以 `feature list` 实际输出为准。
+6. **`ksu_load_setup.sh` 的 `/system/bin/su` 等待可优化（候选，未改）** —— 4.0.7.0 日志里 120s 全花在等这个文件上，文件始终没出现，超时后关 `shell_su_adb_only` 才立即可用。可考虑在 `late-load` 成功后直接关 feature、改用 `su -c id` 轮询，能省最多 2 分钟。改脚本会改变 `ksu_load_setup.sh` 的 sha256（见 §4 校验值），要同步更新并重新打包。
 
 ### 9.5 软重启：不丢 root 的重启方式
 
